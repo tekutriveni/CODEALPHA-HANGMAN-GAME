@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hangman — CodeAlpha</title>
+<style>
+:root{--bg:#0f1117;--card:#22263a;--border:rgba(255,255,255,0.08);--text:#e8eaf6;--muted:#8b90a8;--green:#4caf82;--red:#e24b4a;--blue:#5b8dee;--amber:#f0a500;--purple:#c084fc;--radius:10px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:2rem 1rem;overflow-x:hidden}
+header{text-align:center;margin-bottom:1.5rem}
+header h1{font-size:2.4rem;font-weight:800;letter-spacing:6px;background:linear-gradient(135deg,var(--blue),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+header p{font-size:.85rem;color:var(--muted);margin-top:4px}
+
+/* ── Name screen ── */
+#name-screen{width:100%;max-width:400px;text-align:center;padding:2rem}
+#name-screen h2{font-size:1.4rem;font-weight:600;margin-bottom:.5rem;color:var(--text)}
+#name-screen p{font-size:.9rem;color:var(--muted);margin-bottom:1.5rem}
+#name-input{width:100%;padding:12px 16px;border-radius:var(--radius);border:1px solid var(--border);background:var(--card);color:var(--text);font-size:1rem;outline:none;text-align:center;letter-spacing:1px;margin-bottom:1rem}
+#name-input:focus{border-color:var(--blue)}
+#name-input::placeholder{color:var(--muted)}
+
+/* ── Game screen ── */
+#game-screen{display:none;width:100%;max-width:700px;position:relative}
+.rank-up-toast{position:absolute;top:0;left:50%;transform:translateX(-50%) translateY(-60px);background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:10px 24px;font-size:14px;font-weight:600;color:var(--text);text-align:center;transition:transform .5s cubic-bezier(.4,0,.2,1),opacity .5s;opacity:0;pointer-events:none;z-index:10;white-space:nowrap}
+.rank-up-toast.show{transform:translateX(-50%) translateY(8px);opacity:1}
+.top-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem;flex-wrap:wrap;gap:8px}
+.player-badge{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.player-badge strong{color:var(--text);font-size:14px}
+.change-name{font-size:11px;color:var(--blue);cursor:pointer;text-decoration:underline;margin-left:4px}
+.rank-display{display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:var(--radius);border:1px solid var(--border);background:var(--card);font-size:13px;font-weight:500}
+.rank-progress{font-size:11px;color:var(--muted);margin-left:2px}
+.rank-bar-wrap{height:6px;background:var(--border);border-radius:3px;margin-bottom:.75rem;overflow:hidden}
+.rank-bar{height:100%;border-radius:3px;transition:width .6s cubic-bezier(.4,0,.2,1)}
+.stats{display:flex;gap:8px;margin-bottom:.75rem;flex-wrap:wrap}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:6px 12px;font-size:12px;color:var(--muted);text-align:center;min-width:56px}
+.stat strong{display:block;font-size:16px;font-weight:700}
+.stat.wins strong{color:var(--green)}.stat.losses strong{color:var(--red)}.stat.streak strong{color:var(--amber)}
+.stat.pop{animation:statpop .3s ease}
+@keyframes statpop{0%{transform:scale(1)}50%{transform:scale(1.25)}100%{transform:scale(1)}}
+.setup{display:flex;gap:10px;margin-bottom:.75rem;flex-wrap:wrap}
+select{flex:1;min-width:140px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;font-size:.9rem;cursor:pointer;outline:none}
+select:focus{border-color:var(--blue)}
+.btn{padding:10px 20px;border-radius:var(--radius);border:none;cursor:pointer;font-size:.9rem;font-weight:600;transition:opacity .15s,transform .1s}
+.btn:active{transform:scale(.97)}.btn-primary{background:var(--blue);color:#fff}.btn-hint{background:var(--amber);color:#000}.btn:disabled{opacity:.4;cursor:not-allowed}
+.timer-wrap{height:5px;background:var(--border);border-radius:3px;margin-bottom:.75rem;overflow:hidden;display:none}
+.timer-bar{height:100%;background:var(--green);border-radius:3px;transition:width .9s linear,background .3s}
+.timer-bar.warn{background:var(--red)}
+.status{padding:12px 18px;border-radius:var(--radius);font-size:.9rem;font-weight:600;text-align:center;margin-bottom:.75rem;transition:all .3s}
+.status.play{background:rgba(91,141,238,.1);color:var(--blue);border:1px solid rgba(91,141,238,.2)}
+.status.win{background:rgba(76,175,130,.15);color:var(--green);border:1px solid rgba(76,175,130,.25)}
+.status.lose{background:rgba(226,75,74,.12);color:var(--red);border:1px solid rgba(226,75,74,.2)}
+.main-grid{display:grid;grid-template-columns:200px 1fr;gap:1rem;margin-bottom:.75rem}
+@media(max-width:520px){.main-grid{grid-template-columns:1fr}}
+.gallows-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1.2rem;display:flex;flex-direction:column;align-items:center;gap:14px}
+.gallows-svg{width:130px;height:150px}
+.gallows-svg path,.gallows-svg circle{stroke-dasharray:300;stroke-dashoffset:300}
+.gallows-svg .draw{animation:drawS .4s ease forwards}
+@keyframes drawS{to{stroke-dashoffset:0}}
+.lives-row{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+.life{width:13px;height:13px;border-radius:50%;background:var(--green);transition:background .3s,transform .2s}
+.life.lost{background:var(--red);transform:scale(.7)}
+.right-panel{display:flex;flex-direction:column;gap:12px}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.badge{font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;letter-spacing:.5px}
+.badge-cat{background:rgba(240,165,0,.15);color:var(--amber);border:1px solid rgba(240,165,0,.25)}
+.badge-diff{background:var(--card);color:var(--muted);border:1px solid var(--border)}
+.badge-deck{background:rgba(76,175,130,.15);color:var(--green);border:1px solid rgba(76,175,130,.25)}
+.hint-box{background:rgba(91,141,238,.08);border:1px solid rgba(91,141,238,.18);border-radius:var(--radius);padding:10px 14px}
+.hint-label{font-size:11px;color:var(--blue);font-weight:600;margin-bottom:3px;letter-spacing:.5px}
+.word-row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;min-height:60px}
+.flip-card{width:28px;height:42px;perspective:400px}
+.flip-inner{width:100%;height:100%;position:relative;transform-style:preserve-3d;transition:transform .45s cubic-bezier(.4,0,.2,1)}
+.flip-inner.flipped{transform:rotateY(180deg)}
+.flip-front,.flip-back{position:absolute;width:100%;height:100%;backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+.flip-front .blank{width:100%;height:28px;border-bottom:2px solid rgba(255,255,255,.2)}
+.flip-back{transform:rotateY(180deg)}
+.flip-back .revealed{width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;text-transform:uppercase;border-radius:6px;background:rgba(76,175,130,.2);color:var(--green);border:1px solid rgba(76,175,130,.3)}
+.flip-back .revealed.wrong{background:rgba(226,75,74,.2);color:var(--red);border-color:rgba(226,75,74,.3)}
+.flip-back .uline{width:100%;height:2px;background:rgba(255,255,255,.15);border-radius:1px}
+.wrong-row{font-size:13px;color:var(--muted)}
+.wrong-letters{color:var(--red);font-weight:600}
+.keyboard{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:1rem}
+.key{width:40px;height:40px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .12s,transform .1s,opacity .12s}
+.key:hover:not(:disabled){background:#2e3450;border-color:var(--blue);transform:translateY(-2px)}
+.key:active:not(:disabled){transform:scale(.92)}
+.key:disabled{cursor:not-allowed}
+.key.hit{background:rgba(76,175,130,.15);color:var(--green);border-color:rgba(76,175,130,.3)}
+.key.miss{background:rgba(226,75,74,.1);color:var(--red);border-color:rgba(226,75,74,.2);opacity:.5}
+.key.shake{animation:kshake .3s ease}
+@keyframes kshake{0%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}100%{transform:translateX(0)}}
+.action-row{display:flex;gap:10px;flex-wrap:wrap}
+.confetti-piece{position:fixed;pointer-events:none;animation:cfall linear forwards;border-radius:2px}
+@keyframes cfall{0%{transform:translateY(-10px) rotate(0deg);opacity:1}100%{transform:translateY(100vh) rotate(720deg);opacity:0}}
+footer{margin-top:2rem;text-align:center;font-size:.75rem;color:var(--muted)}
+footer a{color:var(--blue);text-decoration:none}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>HANGMAN</h1>
+  <p>Flask Edition &mdash; CodeAlpha Python Internship</p>
+</header>
+
+<!-- ── Name Entry Screen ── -->
+<div id="name-screen">
+  <h2>Welcome! 👋</h2>
+  <p>Enter your name to save your score across sessions</p>
+  <input id="name-input" type="text" maxlength="20" placeholder="Your name..." autocomplete="off"/>
+  <button class="btn btn-primary" style="width:100%" onclick="startWithName()">Start Playing</button>
+</div>
+
+<!-- ── Game Screen ── -->
+<div id="game-screen">
+  <div class="rank-up-toast" id="rank-toast"></div>
+
+  <div class="top-bar">
+    <div class="player-badge">
+      👤 <strong id="player-name-display">Player</strong>
+      <span class="change-name" onclick="changeName()">change</span>
+    </div>
+    <div class="rank-display">
+      <span id="rank-icon">🥉</span>
+      <span id="rank-name">Bronze</span>
+      <span class="rank-progress" id="rank-prog">0 / 5</span>
+    </div>
+  </div>
+
+  <div class="rank-bar-wrap"><div class="rank-bar" id="rank-bar" style="width:0%;background:#cd7f32"></div></div>
+
+  <div class="stats">
+    <div class="stat wins"   id="stat-w"><strong id="sw">0</strong>wins</div>
+    <div class="stat losses" id="stat-l"><strong id="sl">0</strong>losses</div>
+    <div class="stat streak" id="stat-s"><strong id="ss">0</strong>streak</div>
+    <div class="stat"><strong id="sg">0</strong>games</div>
+    <div class="stat"><strong id="sp">0%</strong>win%</div>
+    <div class="stat"><strong id="sb">0</strong>best streak</div>
+  </div>
+
+  <div class="setup">
+    <select id="diff-sel">
+      <option value="easy">Easy (8 lives)</option>
+      <option value="medium" selected>Medium (6 lives)</option>
+      <option value="hard">Hard (4 lives + 30s)</option>
+    </select>
+    <select id="cat-sel">
+      <option value="random">Random category</option>
+      <option value="Technology">Technology</option>
+      <option value="Animals">Animals</option>
+      <option value="Nature">Nature</option>
+      <option value="Science">Science</option>
+    </select>
+    <button class="btn btn-primary" onclick="newGame()">New Game</button>
+  </div>
+
+  <div class="timer-wrap" id="timer-wrap"><div class="timer-bar" id="timer-bar" style="width:100%"></div></div>
+  <div class="status play" id="status">Select difficulty and press New Game!</div>
+
+  <div class="main-grid">
+    <div class="gallows-card">
+      <svg class="gallows-svg" id="gsvg" viewBox="0 0 130 150" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="lives-row" id="lives"></div>
+      <div style="font-size:12px;color:var(--muted)" id="lives-label">—</div>
+    </div>
+    <div class="right-panel">
+      <div class="badges">
+        <span class="badge badge-cat"  id="cat-badge">—</span>
+        <span class="badge badge-diff" id="diff-badge">—</span>
+        <span class="badge badge-deck" id="deck-badge">—</span>
+      </div>
+      <div class="hint-box"><div class="hint-label">HINT</div><div id="hint-txt">—</div></div>
+      <div class="word-row" id="word-row"></div>
+      <div class="wrong-row">Wrong: <span class="wrong-letters" id="wrong-disp">none</span></div>
+    </div>
+  </div>
+
+  <div class="keyboard" id="keyboard"></div>
+  <div class="action-row">
+    <button class="btn btn-hint" id="hint-btn" onclick="useHint()" disabled>Use Hint (costs 1 life)</button>
+    <button class="btn btn-primary" onclick="newGame()">New Game</button>
+  </div>
+</div>
+
+<footer>
+  Built with Python (Flask) &amp; HTML &mdash; CodeAlpha Internship &mdash;
+  <a href="https://github.com/[YourUsername]/CodeAlpha_HangmanGame" target="_blank">GitHub</a>
+</footer>
+
+<script>
+// ── localStorage score persistence ──────────────────────────────
+// Scores save cheyyadam — player name based ga
+// App restart ayyina, days taruvata ayna same scores vasthaayi
+
+const STORAGE_KEY = "hangman_codealpha";
+
+function loadScores(playerName) {
+  try {
+    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    return all[playerName] || {wins:0, losses:0, streak:0, total_games:0, best_streak:0};
+  } catch(e) { return {wins:0,losses:0,streak:0,total_games:0,best_streak:0}; }
+}
+
+function saveScores(playerName, scores) {
+  try {
+    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    all[playerName] = scores;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+  } catch(e) {}
+}
+
+function getPlayerName() {
+  return localStorage.getItem("hangman_player") || "";
+}
+
+function setPlayerName(name) {
+  localStorage.setItem("hangman_player", name);
+}
+
+// ── Name screen logic ────────────────────────────────────────────
+let playerName = "";
+let localScores = {wins:0, losses:0, streak:0, total_games:0, best_streak:0};
+
+window.onload = function() {
+  const saved = getPlayerName();
+  if (saved) {
+    playerName = saved;
+    enterGame();
+  } else {
+    document.getElementById("name-screen").style.display = "block";
+    document.getElementById("name-input").focus();
+  }
+  // Enter key on name input
+  document.getElementById("name-input").addEventListener("keydown", e => {
+    if (e.key === "Enter") startWithName();
+  });
+};
+
+function startWithName() {
+  const val = document.getElementById("name-input").value.trim();
+  if (!val) { document.getElementById("name-input").focus(); return; }
+  playerName = val;
+  setPlayerName(val);
+  enterGame();
+}
+
+function enterGame() {
+  document.getElementById("name-screen").style.display = "none";
+  document.getElementById("game-screen").style.display = "block";
+  document.getElementById("player-name-display").textContent = playerName;
+  // Load saved scores for this player
+  localScores = loadScores(playerName);
+  refreshStatsUI();
+  updateRankUI(getRank(localScores.wins));
+}
+
+function changeName() {
+  document.getElementById("game-screen").style.display = "none";
+  document.getElementById("name-screen").style.display = "block";
+  document.getElementById("name-input").value = playerName;
+  document.getElementById("name-input").focus();
+}
+
+// ── Rank calculation (client side) ──────────────────────────────
+const RANKS = [
+  {name:"Bronze",  icon:"🥉", color:"#cd7f32", min:0,  next:5},
+  {name:"Silver",  icon:"🥈", color:"#a8a9ad", min:5,  next:10},
+  {name:"Gold",    icon:"🥇", color:"#f0a500", min:10, next:20},
+  {name:"Diamond", icon:"💎", color:"#5b8dee", min:20, next:35},
+  {name:"Elite",   icon:"👑", color:"#c084fc", min:35, next:35},
+];
+
+function getRank(wins) {
+  for (let i = RANKS.length-1; i >= 0; i--) {
+    if (wins >= RANKS[i].min) {
+      const r = RANKS[i];
+      const isElite = r.name === "Elite";
+      const earned  = wins - r.min;
+      const needed  = r.next - r.min;
+      return {...r, earned, needed, pct: isElite ? 100 : Math.min(100, Math.round((earned/needed)*100)), is_elite: isElite};
+    }
+  }
+  return {...RANKS[0], earned:0, needed:5, pct:0, is_elite:false};
+}
+
+let prevRankIdx = 0;
+
+function updateRankUI(rank) {
+  document.getElementById("rank-icon").textContent  = rank.icon;
+  document.getElementById("rank-name").textContent  = rank.name;
+  document.getElementById("rank-prog").textContent  = rank.is_elite ? "MAX" : `${rank.earned} / ${rank.needed}`;
+  document.getElementById("rank-bar").style.width      = rank.pct + "%";
+  document.getElementById("rank-bar").style.background = rank.color;
+  const idx = RANKS.findIndex(r => r.name === rank.name);
+  if (idx > prevRankIdx) { showRankUp(rank); launchConfetti(); }
+  prevRankIdx = Math.max(prevRankIdx, idx);
+}
+
+function showRankUp(r) {
+  const t = document.getElementById("rank-toast");
+  t.innerHTML = `${r.icon} Rank Up! You are now <strong>${r.name}</strong>!`;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 3000);
+}
+
+function refreshStatsUI() {
+  const s = localScores;
+  document.getElementById("sw").textContent = s.wins;
+  document.getElementById("sl").textContent = s.losses;
+  document.getElementById("ss").textContent = s.streak;
+  document.getElementById("sg").textContent = s.total_games;
+  document.getElementById("sb").textContent = s.best_streak;
+  document.getElementById("sp").textContent = s.total_games > 0 ? Math.round((s.wins/s.total_games)*100)+"%" : "0%";
+}
+
+// ── Audio ────────────────────────────────────────────────────────
+let audioCtx = null;
+function getAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx;}
+function playTone(f,t,d,v){try{const c=getAudio(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.type=t||"sine";o.frequency.value=f;g.gain.setValueAtTime(v||.15,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+d);o.start();o.stop(c.currentTime+d);}catch(e){}}
+function soundCorrect(){playTone(523,"sine",.15);setTimeout(()=>playTone(659,"sine",.15),80);}
+function soundWrong(){playTone(200,"sawtooth",.2,.12);}
+function soundWin(){[523,587,659,784,880].forEach((f,i)=>setTimeout(()=>playTone(f,"sine",.3,.15),i*80));}
+function soundLose(){[300,260,220,180].forEach((f,i)=>setTimeout(()=>playTone(f,"sawtooth",.25,.12),i*100));}
+
+// ── Confetti ─────────────────────────────────────────────────────
+const CC=["#E24B4A","#4caf82","#5b8dee","#f0a500","#c084fc","#fb7185"];
+function launchConfetti(){for(let i=0;i<65;i++){const el=document.createElement("div");el.className="confetti-piece";el.style.cssText=`left:${Math.random()*100}%;top:-10px;background:${CC[Math.floor(Math.random()*CC.length)]};width:${6+Math.random()*8}px;height:${6+Math.random()*8}px;border-radius:${Math.random()>.5?"50%":"2px"};animation-duration:${1+Math.random()*1.5}s;animation-delay:${Math.random()*.5}s`;document.body.appendChild(el);setTimeout(()=>el.remove(),2500);}}
+
+// ── Gallows ──────────────────────────────────────────────────────
+const POLE="#5b8dee",BODY="#e24b4a";
+let drawnStages=-1;
+function drawGallows(wrongCount,max,animate){
+  const svg=document.getElementById("gsvg");
+  const stage=Math.round(Math.min(wrongCount/max,1)*6);
+  const mk=(tag,attrs)=>{const el=document.createElementNS("http://www.w3.org/2000/svg",tag);Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));return el;};
+  const da={"stroke-dasharray":"300","stroke-dashoffset":"300"};
+  const parts=[
+    ()=>{[["M10 145 H120"],["M30 145 V12"],["M30 12 H85"],["M85 12 V32"]].forEach(([d])=>{const p=mk("path",{d,stroke:POLE,"stroke-width":"3.5","stroke-linecap":"round",fill:"none",...da});if(animate)p.classList.add("draw");svg.appendChild(p);});},
+    ()=>{const c=mk("circle",{cx:"85",cy:"42",r:"11",stroke:BODY,"stroke-width":"2.5",fill:"none",...da});if(animate)c.classList.add("draw");svg.appendChild(c);},
+    ()=>{const p=mk("path",{d:"M85 53 V92",stroke:BODY,"stroke-width":"3","stroke-linecap":"round",fill:"none",...da});if(animate)p.classList.add("draw");svg.appendChild(p);},
+    ()=>{const p=mk("path",{d:"M85 60 L63 78",stroke:BODY,"stroke-width":"3","stroke-linecap":"round",fill:"none",...da});if(animate)p.classList.add("draw");svg.appendChild(p);},
+    ()=>{const p=mk("path",{d:"M85 60 L107 78",stroke:BODY,"stroke-width":"3","stroke-linecap":"round",fill:"none",...da});if(animate)p.classList.add("draw");svg.appendChild(p);},
+    ()=>{const p=mk("path",{d:"M85 92 L65 116",stroke:BODY,"stroke-width":"3","stroke-linecap":"round",fill:"none",...da});if(animate)p.classList.add("draw");svg.appendChild(p);},
+    ()=>{const p=mk("path",{d:"M85 92 L105 116",stroke:BODY,"stroke-width":"3","stroke-linecap":"round",fill:"none",...da});if(animate)p.classList.add("draw");svg.appendChild(p);},
+  ];
+  if(!animate){svg.innerHTML="";drawnStages=-1;for(let i=0;i<=stage;i++)parts[i]();drawnStages=stage;}
+  else if(stage>drawnStages){for(let i=drawnStages+1;i<=stage;i++)parts[i]();drawnStages=stage;}
+}
+
+// ── UI Helpers ───────────────────────────────────────────────────
+function buildLives(w,m){document.getElementById("lives").innerHTML=Array.from({length:m},(_,i)=>`<div class="life${i<w?" lost":""}"></div>`).join("");document.getElementById("lives-label").textContent=`${m-w} / ${m} lives`;}
+function buildWordBlank(len){document.getElementById("word-row").innerHTML=Array.from({length:len},(_,i)=>`<div class="flip-card"><div class="flip-inner" id="fc-${i}"><div class="flip-front"><div class="blank"></div></div><div class="flip-back"><div class="revealed" id="fc-rev-${i}"></div><div class="uline"></div></div></div></div>`).join("");}
+function flipPositions(positions,letter){positions.forEach((i,idx)=>setTimeout(()=>{const fc=document.getElementById("fc-"+i);const rev=document.getElementById("fc-rev-"+i);if(fc&&rev){rev.textContent=letter;fc.classList.add("flipped");}},idx*55));}
+function buildKeyboard(){document.getElementById("keyboard").innerHTML="abcdefghijklmnopqrstuvwxyz".split("").map(l=>{const cls=guessedSet.has(l)?" hit":wrongSet.has(l)?" miss":"";return `<button class="key${cls}" id="key-${l}" onclick="sendGuess('${l}')" ${gameOver||guessedSet.has(l)||wrongSet.has(l)?"disabled":""}>${l}</button>`;}).join("");}
+function setStatus(msg,type){const el=document.getElementById("status");el.innerHTML=msg;el.className=`status ${type}`;}
+function popStat(id){const el=document.getElementById(id);el.classList.remove("pop");void el.offsetWidth;el.classList.add("pop");}
+function disableAllKeys(){"abcdefghijklmnopqrstuvwxyz".split("").forEach(l=>{const b=document.getElementById("key-"+l);if(b)b.disabled=true;});}
+
+// ── Game state ───────────────────────────────────────────────────
+let wordLen=0, maxLives=0, livesLeft=0, gameOver=false;
+let guessedSet=new Set(), wrongSet=new Set();
+let timerSec=0, timerLeft=0, timerInterval=null;
+
+// ── Timer ────────────────────────────────────────────────────────
+function startTimer(sec){
+  timerSec=sec;timerLeft=sec;
+  const wrap=document.getElementById("timer-wrap"),bar=document.getElementById("timer-bar");
+  wrap.style.display="block";bar.style.width="100%";bar.className="timer-bar";
+  clearInterval(timerInterval);
+  timerInterval=setInterval(()=>{
+    timerLeft--;
+    bar.style.width=Math.max(0,(timerLeft/timerSec)*100)+"%";
+    if(timerLeft<=8)bar.className="timer-bar warn";
+    if(timerLeft<=0){clearInterval(timerInterval);onTimeout();}
+  },1000);
+}
+
+async function onTimeout(){
+  gameOver=true;disableAllKeys();
+  document.getElementById("hint-btn").disabled=true;
+  soundLose();
+  const res=await fetch("/api/timeout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
+  const data=await res.json();
+  // Update local scores
+  localScores.losses++;
+  localScores.total_games++;
+  localScores.streak=0;
+  saveScores(playerName, localScores);
+  refreshStatsUI();
+  if(data.word){revealFullWord(data.word, new Set());}
+  setStatus(`Time's up! The word was: ${(data.word||"").toUpperCase()}`,"lose");
+  popStat("stat-l");
+}
+
+// ── API ──────────────────────────────────────────────────────────
+async function newGame(){
+  clearInterval(timerInterval);
+  document.getElementById("timer-wrap").style.display="none";
+  guessedSet=new Set();wrongSet=new Set();gameOver=false;drawnStages=-1;
+  const diff=document.getElementById("diff-sel").value;
+  const cat =document.getElementById("cat-sel").value;
+  const res =await fetch("/api/new_game",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({difficulty:diff,category:cat})});
+  const data=await res.json();
+  wordLen=data.word_length;maxLives=data.max_lives;livesLeft=data.lives;
+  document.getElementById("cat-badge").textContent=data.category;
+  document.getElementById("diff-badge").textContent=data.difficulty;
+  document.getElementById("deck-badge").textContent=data.words_remaining+" words left";
+  document.getElementById("hint-txt").textContent=data.hint;
+  document.getElementById("hint-btn").disabled=false;
+  document.getElementById("wrong-disp").textContent="none";
+  drawGallows(0,maxLives,false);
+  buildLives(0,maxLives);
+  buildWordBlank(wordLen);
+  buildKeyboard();
+  setStatus("Game on! Guess the word one letter at a time.","play");
+  if(data.timer>0)startTimer(data.timer);
+}
+
+async function sendGuess(letter){
+  if(gameOver||guessedSet.has(letter)||wrongSet.has(letter))return;
+  const res =await fetch("/api/guess",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({letter})});
+  const data=await res.json();
+  if(data.error)return;
+  const btn=document.getElementById("key-"+letter);
+  if(data.correct){
+    soundCorrect();
+    guessedSet=new Set(data.guessed);
+    if(btn){btn.classList.add("hit");btn.disabled=true;}
+    flipPositions(data.new_positions, letter);
+  } else {
+    soundWrong();
+    wrongSet=new Set(data.wrong);
+    livesLeft=data.lives_left;
+    if(btn){btn.classList.add("miss","shake");btn.disabled=true;setTimeout(()=>btn.classList.remove("shake"),400);}
+    drawGallows(maxLives-livesLeft,maxLives,true);
+    buildLives(maxLives-livesLeft,maxLives);
+  }
+  document.getElementById("wrong-disp").textContent=data.wrong.length?[...data.wrong].sort().join(", "):"none";
+  buildKeyboard();
+  if(data.game_over){handleGameOver(data);}
+  else{const rem=data.lives_left;setStatus(data.correct?`'${letter.toUpperCase()}' is in the word! Keep going!`:`'${letter.toUpperCase()}' not found — ${rem} ${rem===1?"life":"lives"} left`,"play");}
+}
+
+async function useHint(){
+  if(gameOver)return;
+  const res =await fetch("/api/hint",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
+  const data=await res.json();
+  if(data.error)return;
+  const r=data.hint_letter;
+  soundCorrect();
+  guessedSet=new Set(data.guessed);
+  livesLeft=data.lives_left;
+  const btn=document.getElementById("key-"+r);
+  if(btn){btn.classList.add("hit");btn.disabled=true;}
+  drawGallows(maxLives-livesLeft,maxLives,true);
+  buildLives(maxLives-livesLeft,maxLives);
+  document.getElementById("hint-btn").disabled=true;
+  flipPositions(data.new_positions,r);
+  document.getElementById("wrong-disp").textContent=data.wrong.length?[...data.wrong].sort().join(", "):"none";
+  buildKeyboard();
+  if(data.game_over){handleGameOver(data);}
+  else{setStatus(`Hint: '${r.toUpperCase()}' revealed! (1 life used)`,"play");}
+}
+
+function handleGameOver(data){
+  gameOver=true;clearInterval(timerInterval);
+  disableAllKeys();document.getElementById("hint-btn").disabled=true;
+
+  // Update local scores and save to localStorage
+  localScores.total_games++;
+  if(data.result==="win"){
+    localScores.wins++;
+    localScores.streak++;
+    localScores.best_streak=Math.max(localScores.best_streak, localScores.streak);
+    saveScores(playerName, localScores);
+    refreshStatsUI();
+    popStat("stat-w");popStat("stat-s");
+    setTimeout(()=>{soundWin();launchConfetti();},150);
+    const stk=localScores.streak>=3?` <span style="background:rgba(240,165,0,.2);color:var(--amber);font-size:11px;padding:2px 8px;border-radius:20px;margin-left:6px;font-weight:600">${localScores.streak} streak!</span>`:"";
+    setStatus(`Congratulations ${playerName}! You guessed ${(data.word||"").toUpperCase()}!${stk}`,"win");
+    updateRankUI(getRank(localScores.wins));
+  } else {
+    localScores.losses++;
+    localScores.streak=0;
+    saveScores(playerName, localScores);
+    refreshStatsUI();
+    popStat("stat-l");
+    setTimeout(()=>soundLose(),100);
+    revealFullWord(data.word, new Set(data.guessed));
+    setStatus(`Game over! The word was: ${(data.word||"").toUpperCase()}`,"lose");
+  }
+}
+
+function revealFullWord(word, guessed){
+  if(!word)return;
+  document.getElementById("word-row").innerHTML=word.split("").map((l,i)=>{
+    const isWrong=!guessed.has(l);
+    return `<div class="flip-card"><div class="flip-inner flipped" id="fc-${i}" style="transition-delay:${i*55}ms"><div class="flip-front"><div class="blank"></div></div><div class="flip-back"><div class="revealed${isWrong?" wrong":""}">${l}</div><div class="uline"></div></div></div></div>`;
+  }).join("");
+}
+</script>
+</body>
+</html>
